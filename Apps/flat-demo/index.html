@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no"
+    />
+    <title>Cesium Flat — Demo</title>
+    <script src="../../Build/CesiumUnminified/Cesium.js"></script>
+    <style>
+      @import url(../../Build/CesiumUnminified/Widgets/widgets.css);
+      html,
+      body,
+      #cesiumContainer {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #1a1f2c;
+      }
+      #flat-controls {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        z-index: 10;
+        background: rgba(28, 32, 44, 0.85);
+        color: #f5e9c8;
+        padding: 12px 14px;
+        border-radius: 6px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 13px;
+        max-width: 320px;
+        line-height: 1.45;
+      }
+      #flat-controls h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      #flat-controls .footnote {
+        opacity: 0.65;
+        margin-top: 8px;
+        font-size: 11px;
+      }
+      #flat-controls button {
+        margin-top: 8px;
+        background: #f5e9c8;
+        color: #1a1f2c;
+        border: 0;
+        padding: 4px 10px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="flat-controls">
+      <h1>Cesium Flat</h1>
+      <div>
+        ISS, GEO, and a polar orbit shown above Gleason's disc. All ephemerides
+        deterministically projected via north-polar azimuthal equidistant.
+      </div>
+      <button id="show-the-lies">Show the lies (SCENE3D)</button>
+      <div class="footnote">No satellites pass under the firmament.</div>
+    </div>
+    <div id="cesiumContainer"></div>
+    <script type="module">
+      /* global Cesium */
+      const {
+        ArcType,
+        Cartesian2,
+        Cartesian3,
+        Color,
+        FlatDiscPrimitive,
+        FlatEarthConstants,
+        FlatOrbitFitter,
+        LabelStyle,
+        Math: CesiumMath,
+        Viewer,
+      } = Cesium;
+
+      const viewer = new Viewer("cesiumContainer", {
+        globe: false,
+        scene3DOnly: true,
+        animation: false,
+        timeline: false,
+        baseLayerPicker: false,
+        geocoder: false,
+        homeButton: false,
+        sceneModePicker: false,
+        navigationHelpButton: false,
+        infoBox: false,
+        selectionIndicator: false,
+        skyBox: false,
+        skyAtmosphere: false,
+      });
+
+      viewer.scene.backgroundColor = Color.fromCssColorString("#0c0f17");
+      viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
+
+      // Gleason's 1892 "New Standard Map of the World". The full plate is
+      // 1206x1816 (portrait); the disc sits in the upper portion above the
+      // longitude/time tables. UV coords below position the disc inside the
+      // texture so only the map area is sampled by the primitive geometry.
+      const disc = new FlatDiscPrimitive({
+        segments: 256,
+        imageUrl: "./assets/gleason_world_map.jpg",
+        textureCenter: { x: 0.5, y: 0.438 },
+        textureRadius: { x: 0.452, y: 0.289 },
+      });
+      viewer.scene.primitives.add(disc);
+
+      // Position camera with explicit position+direction+up so framing is
+      // independent of the absent Earth ellipsoid (which would otherwise
+      // mangle Cesium's local-ENU camera transforms).
+      const camAlt = FlatEarthConstants.ICE_WALL_RADIUS_METERS * 2.2;
+      const camDist = FlatEarthConstants.ICE_WALL_RADIUS_METERS * 2.0;
+      viewer.camera.setView({
+        destination: new Cartesian3(0, -camDist, camAlt),
+        orientation: {
+          direction: Cartesian3.normalize(
+            new Cartesian3(0, camDist, -camAlt),
+            new Cartesian3(),
+          ),
+          up: new Cartesian3(0, 0, 1),
+        },
+      });
+
+      function addOrbit(name, elements, color) {
+        const orbit = FlatOrbitFitter.fromKeplerian(elements, 256);
+        const positions = [];
+        for (let k = 0; k <= 256; ++k) {
+          const tau = (2 * Math.PI * k) / 256;
+          const p = FlatOrbitFitter.evaluate(orbit, tau);
+          positions.push(new Cartesian3(p.x, p.y, p.z));
+        }
+        viewer.entities.add({
+          name: `${name} orbit`,
+          polyline: {
+            positions,
+            width: 2,
+            material: color,
+            arcType: ArcType.NONE,
+          },
+        });
+        const startPoint = FlatOrbitFitter.evaluate(orbit, 0);
+        viewer.entities.add({
+          name,
+          position: new Cartesian3(startPoint.x, startPoint.y, startPoint.z),
+          point: { pixelSize: 10, color },
+          label: {
+            text: name,
+            font: "13px sans-serif",
+            fillColor: color,
+            outlineColor: Color.BLACK,
+            outlineWidth: 2,
+            style: LabelStyle.FILL_AND_OUTLINE,
+            pixelOffset: new Cartesian2(12, -12),
+          },
+        });
+        console.log(
+          `${name}: a=${(orbit.semiMajor / 1e6).toFixed(2)}Mm, b=${(orbit.semiMinor / 1e6).toFixed(2)}Mm, alt=${(orbit.altitude / 1000).toFixed(0)}km, period=${(orbit.periodSeconds / 60).toFixed(1)}min`,
+        );
+      }
+
+      addOrbit(
+        "ISS",
+        {
+          semiMajorAxis: 6378137 + 408000,
+          eccentricity: 0.0003,
+          inclinationRadians: CesiumMath.toRadians(51.6),
+          rightAscensionRadians: CesiumMath.toRadians(45),
+          argumentOfPeriapsisRadians: 0,
+        },
+        Color.CYAN,
+      );
+
+      addOrbit(
+        "GEO",
+        {
+          semiMajorAxis: 42164000,
+          eccentricity: 0,
+          inclinationRadians: 0,
+          rightAscensionRadians: 0,
+          argumentOfPeriapsisRadians: 0,
+        },
+        Color.GOLD,
+      );
+
+      addOrbit(
+        "Polar LEO",
+        {
+          semiMajorAxis: 6378137 + 600000,
+          eccentricity: 0,
+          inclinationRadians: CesiumMath.toRadians(90),
+          rightAscensionRadians: CesiumMath.toRadians(20),
+          argumentOfPeriapsisRadians: 0,
+        },
+        Color.MAGENTA,
+      );
+
+      // Easter-egg: clicking "Show the lies" toggles back to SCENE3D.
+      let inFlatMode = true;
+      document.getElementById("show-the-lies").addEventListener("click", () => {
+        if (inFlatMode) {
+          disc.show = false;
+          viewer.scene.morphTo3D(0);
+          console.log(
+            "You are now looking at the official lie. The disc is still there, just hidden.",
+          );
+        } else {
+          disc.show = true;
+          viewer.scene.morphTo3D(0);
+        }
+        inFlatMode = !inFlatMode;
+      });
+    </script>
+  </body>
+</html>

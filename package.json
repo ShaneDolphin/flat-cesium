@@ -1,8 +1,8 @@
 {
-  "name": "cesium",
-  "version": "1.140.0",
-  "description": "CesiumJS is a JavaScript library for creating 3D globes and 2D maps in a web browser without a plugin.",
-  "homepage": "http://cesium.com/cesiumjs/",
+  "name": "cesium-flat",
+  "version": "0.1.0",
+  "description": "Cesium Flat — a parody fork of CesiumJS that renders the Earth as a flat disc using Gleason's 1892 azimuthal-equidistant projection. All satellite ephemerides are auto-converted to circles or ovals floating above the firmament. Strictly for entertainment.",
+  "homepage": "https://github.com/cesium-flat/cesium-flat",
   "license": "Apache-2.0",
   "author": {
     "name": "Cesium GS, Inc.",

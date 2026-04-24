@@ -55,6 +55,14 @@
     "topojson-client": "^3.1.0",
     "urijs": "^1.19.7"
   },
+  "peerDependencies": {
+    "satellite.js": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "satellite.js": {
+      "optional": true
+    }
+  },
   "type": "module",
   "scripts": {
     "build": "gulp build --workspace @cesium/engine",
